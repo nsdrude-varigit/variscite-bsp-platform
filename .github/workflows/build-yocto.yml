@@ -1,0 +1,81 @@
+name: Yocto CI/CD Workflow
+
+on:
+  push:
+    branches:
+      - 'dev_cicd_*'
+
+env:
+  UBUNTU_VERSION: '22.04'
+
+jobs:
+  yocto-build:
+    runs-on: [self-hosted, build-yocto]
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ['imx8mn-var-som', 'imx8mp-var-dart', 'imx8mm-var-dart', 'imx8mq-var-dart', 'imx93-var-som', 'imx8qxp-var-som', 'imx8qm-var-som']
+        image: ['core-image-base']
+
+    steps:
+    # Step 1: Checkout repository
+    - name: Checkout repository
+      uses: actions/checkout@v3
+
+    # Step 2: Clone Docker container repo
+    - name: Clone Docker container repository
+      run: git clone https://github.com/nsdrude-varigit/var-host-docker-containers.git
+
+    # Step 3: Verify container build
+    - name: Verify if container is built
+      run: |
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w ${{ env.YOCTO_DIR }} --command "echo Building Container" || echo "Container not built, continuing with workflow..."
+
+    # Step 4: Create Yocto temporary directory
+    - name: Create Yocto temporary directory
+      run: |
+        YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-${{ matrix.image }}-$(date +%s)"
+        mkdir "$YOCTO_DIR"
+        echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
+        echo "Yocto directory created at: $YOCTO_DIR"
+
+    # Step 5: Repo init and sync
+    - name: Repo init and sync
+      run: |
+        echo "pwd $(pwd)"
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u https://github.com/varigit/variscite-bsp-platform.git -b mickledore -m imx-6.1.36-2.1.0.xml"
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo sync -j4"
+
+    # Step 6: Auto-accept EULA
+    - name: Auto-accept EULA
+      run: |
+        echo 'ACCEPT_FSL_EULA = "1"' >> ${{ env.YOCTO_DIR }}/sources/poky/meta-poky/conf/templates/default/local.conf.sample
+
+    # Step 7: Initialize build for machine ${{ matrix.machine }}
+    - name: Initialize build for machine ${{ matrix.machine }}
+      run: |
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
+        echo 'SSTATE_DIR = "${BSPDIR}/sstate-cache/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        echo 'BB_NUMBER_THREADS = "8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        echo 'PARALLEL_MAKE = "-j 8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+
+    # Step 8: Build image ${{ matrix.image }} for machine ${{ matrix.machine }}
+    - name: Build image ${{ matrix.image }} for machine ${{ matrix.machine }}
+      run: |
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake ${{ matrix.image }}"
+
+    # Step 9: Verify image creation for machine ${{ matrix.machine }}
+    - name: Verify image creation for machine ${{ matrix.machine }}
+      run: |
+        echo "Looking for *.wic.zst"
+        find ${{ env.YOCTO_DIR }} -name "*.wic.zst"
+        find ${{ env.YOCTO_DIR }} -name "*${{ matrix.machine }}*.wic.zst"
+        echo "Done looking"
+
+    # Step 10: Cleanup Yocto directory
+    - name: Cleanup Yocto directory
+      if: always()
+      run: |
+        rm -rf ${{ env.YOCTO_DIR }}
+        rm -rf ${{ github.workspace }}
+
