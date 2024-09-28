@@ -7,6 +7,7 @@ on:
 
 env:
   UBUNTU_VERSION: '22.04'
+  IMAGES: 'core-image-minimal core-image-base var-recovery-image var-image-swupdate var-image-swu'
 
 jobs:
   yocto-build:
@@ -15,7 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         machine: ['imx8mn-var-som', 'imx8mp-var-dart', 'imx8mm-var-dart', 'imx8mq-var-dart', 'imx93-var-som', 'imx8qxp-var-som', 'imx8qm-var-som']
-        image: ['core-image-base']
 
     steps:
     # Step 1: Checkout repository
@@ -34,7 +34,7 @@ jobs:
     # Step 4: Create Yocto temporary directory
     - name: Create Yocto temporary directory
       run: |
-        YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-${{ matrix.image }}-$(date +%s)"
+        YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-$(date +%s)"
         mkdir "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
         echo "Yocto directory created at: $YOCTO_DIR"
@@ -59,17 +59,21 @@ jobs:
         echo 'BB_NUMBER_THREADS = "8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         echo 'PARALLEL_MAKE = "-j 8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
 
-    # Step 8: Build image ${{ matrix.image }} for machine ${{ matrix.machine }}
-    - name: Build image ${{ matrix.image }} for machine ${{ matrix.machine }}
+    # Step 8: Build images for machine ${{ matrix.machine }}
+    - name: Build images for machine ${{ matrix.machine }}
       run: |
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake ${{ matrix.image }}"
+        for image in ${{ env.IMAGES }}; do
+          echo "Building $image for machine ${{ matrix.machine }}"
+          ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake $image"
+        done
 
     # Step 9: Verify image creation for machine ${{ matrix.machine }}
     - name: Verify image creation for machine ${{ matrix.machine }}
       run: |
-        echo "Looking for *.wic.zst"
-        find ${{ env.YOCTO_DIR }} -name "*.wic.zst"
-        find ${{ env.YOCTO_DIR }} -name "*${{ matrix.machine }}*.wic.zst"
+        for image in ${{ env.IMAGES }}; do
+          echo "Looking for *${image}*.wic.zst"
+          find ${{ env.YOCTO_DIR }} -name "*${image}*.wic.zst"
+        done
         echo "Done looking"
 
     # Step 10: Cleanup Yocto directory
