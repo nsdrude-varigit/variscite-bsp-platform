@@ -39,6 +39,7 @@ jobs:
       run: |
         export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-$(date +%s)"
         mkdir "$YOCTO_DIR"
+        chmod 777 "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
         echo "Yocto directory created at: $YOCTO_DIR"
 
