@@ -18,26 +18,34 @@ jobs:
         machine: ['imx8mn-var-som', 'imx8mp-var-dart', 'imx8mm-var-dart', 'imx8mq-var-dart', 'imx93-var-som', 'imx8qxp-var-som', 'imx8qm-var-som']
 
     steps:
+    # Step 0: Clean workspace at the start
+    - name: Clean workspace
+      run: |
+        rm -rf "${{ github.workspace }}"/*
+        echo "Workspace cleaned."
+
     # Step 1: Checkout repository
     - name: Checkout repository
       uses: actions/checkout@v3
+      with:
+        clean: true
 
     # Step 2: Clone Docker container repo
     - name: Clone Docker container repository
       run: git clone https://github.com/nsdrude-varigit/var-host-docker-containers.git
 
-    # Step 3: Verify container build
-    - name: Verify if container is built
-      run: |
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w ${{ env.YOCTO_DIR }} --command "echo Building Container" || echo "Container not built, continuing with workflow..."
-
-    # Step 4: Create Yocto temporary directory
+    # Step 3: Create Yocto temporary directory
     - name: Create Yocto temporary directory
       run: |
-        YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-$(date +%s)"
+        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${{ matrix.machine }}-$(date +%s)"
         mkdir "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
         echo "Yocto directory created at: $YOCTO_DIR"
+
+    # Step 4: Verify container build
+    - name: Verify if container is built
+      run: |
+        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "echo Building Container" || echo "Container not built, continuing with workflow..."
 
     # Step 5: Repo init and sync
     - name: Repo init and sync
@@ -80,6 +88,6 @@ jobs:
     - name: Cleanup Yocto directory
       if: always()
       run: |
-        rm -rf ${{ env.YOCTO_DIR }}
-        rm -rf ${{ github.workspace }}
+        rm -rf "${{ env.YOCTO_DIR }}"
+        echo "Yocto directory cleaned up."
 
