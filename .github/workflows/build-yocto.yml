@@ -69,8 +69,12 @@ jobs:
         ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
         echo 'SSTATE_DIR = "${BSPDIR}/sstate-cache/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         echo 'DL_DIR = "${BSPDIR}/downloads/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-        echo 'BB_NUMBER_THREADS = "8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-        echo 'PARALLEL_MAKE = "-j 8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        jproc=$(nproc)
+        if [ "$jproc" -ge 8 ]; then
+          threads=$(($jproc - 4))
+          echo "BB_NUMBER_THREADS = \"$threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+          echo "PARALLEL_MAKE = \"-j $threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        fi
 
     # Step 9: Build images for machine ${{ matrix.machine }}
     - name: Build images for machine ${{ matrix.machine }}
