@@ -93,3 +93,12 @@ jobs:
         done
         echo "Done looking"
 
+    # Step 11: Cleanup build directory and log machines built
+    - name: Cleanup build directories and log machines
+      run: |
+        LOG_FILE="${{ env.YOCTO_DIR }}/build_log.txt"
+        echo "Cleaning up build directories and logging machines"
+        find "${{ env.YOCTO_DIR }}" -maxdepth 1 -type d -name 'build_*' -exec rm -rf {} \;
+        echo "Machine ${{ matrix.machine }} was built successfully" >> "$LOG_FILE"
+        echo "Cleanup complete. Machine ${{ matrix.machine }} logged in $LOG_FILE"
+
