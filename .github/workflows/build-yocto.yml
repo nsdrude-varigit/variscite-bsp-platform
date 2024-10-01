@@ -18,41 +18,45 @@ jobs:
         machine: ['imx8mn-var-som', 'imx8mp-var-dart', 'imx8mm-var-dart', 'imx8mq-var-dart', 'imx93-var-som', 'imx8qxp-var-som', 'imx8qm-var-som']
 
     steps:
-    # Step 1: Delete old YOCTO_DIR directories
+    # Step 1: Checkout repository into 'repo' subdirectory
+    - name: Checkout repository
+      uses: actions/checkout@v3
+      with:
+        clean: true
+        path: repo
+
+    # Step 2: Checkout var-host-docker-containers repository into 'repo/var-host-docker-containers'
+    - name: Checkout var-host-docker-containers repository
+      uses: actions/checkout@v3
+      with:
+        repository: nsdrude-varigit/var-host-docker-containers
+        path: repo/var-host-docker-containers
+
+    # Step 3: Delete old YOCTO_DIR directories
     - name: Delete old YOCTO_DIR directories
       run: |
         find "${GITHUB_WORKSPACE}" -maxdepth 1 -name 'yocto-*' -type d -mmin +2880 -exec rm -rf {} \;
         echo "Deleted YOCTO_DIR directories older than 48 hours."
 
-    # Step 2: Checkout repository
-    - name: Checkout repository
-      uses: actions/checkout@v3
-      with:
-        clean: true
-
-    # Step 3: Clone Docker container repo
-    - name: Clone Docker container repository
-      run: git clone https://github.com/nsdrude-varigit/var-host-docker-containers.git
-
-    # Step 4: Create Yocto directory
+    # Step 4: Create Yocto directory using git commit ID
     - name: Create Yocto directory
       run: |
-        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${GITHUB_REF_NAME}"
+        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${GITHUB_SHA}"
         mkdir -p "$YOCTO_DIR"
         chmod 777 "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
         echo "Yocto directory created at: $YOCTO_DIR"
 
-    # Step 5: Verify container build
+    # Step 5: Verify if container is built
     - name: Verify if container is built
       run: |
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "echo Building Container" || echo "Container not built, continuing with workflow..."
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "echo Building Container" || echo "Container not built, continuing with workflow..."
 
     # Step 6: Repo init and sync
     - name: Repo init and sync
       run: |
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u https://github.com/varigit/variscite-bsp-platform.git -b mickledore -m imx-6.1.36-2.1.0.xml"
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo sync -j4"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u https://github.com/varigit/variscite-bsp-platform.git -b mickledore -m imx-6.1.36-2.1.0.xml"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo sync -j4"
 
     # Step 7: Auto-accept EULA
     - name: Auto-accept EULA
@@ -62,8 +66,9 @@ jobs:
     # Step 8: Initialize build for machine ${{ matrix.machine }}
     - name: Initialize build for machine ${{ matrix.machine }}
       run: |
-        ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
         echo 'SSTATE_DIR = "${BSPDIR}/sstate-cache/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        echo 'DL_DIR = "${BSPDIR}/downloads/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         echo 'BB_NUMBER_THREADS = "8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         echo 'PARALLEL_MAKE = "-j 8"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
 
@@ -72,7 +77,7 @@ jobs:
       run: |
         for image in ${{ env.IMAGES }}; do
           echo "Building $image for machine ${{ matrix.machine }}"
-          ./var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake $image"
+          ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake $image"
         done
 
     # Step 10: Verify image creation for machine ${{ matrix.machine }}
