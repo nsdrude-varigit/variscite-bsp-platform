@@ -74,6 +74,7 @@ jobs:
           threads=$(($jproc - 4))
           echo "BB_NUMBER_THREADS = \"$threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
           echo "PARALLEL_MAKE = \"-j $threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+          echo 'VAR_RECOVERY_TARGET_ROOTFS = "fsl-image-gui-chromium"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         fi
 
     # Step 9: Build images for machine ${{ matrix.machine }}
