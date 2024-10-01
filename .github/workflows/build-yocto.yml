@@ -45,6 +45,7 @@ jobs:
         mkdir -p "$YOCTO_DIR"
         chmod 777 "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
+        echo "LOG_FILE=${YOCTO_DIR}/build_log.txt" >> $GITHUB_ENV
         echo "Yocto directory created at: $YOCTO_DIR"
 
     # Step 5: Verify if container is built
@@ -81,8 +82,9 @@ jobs:
     - name: Build images for machine ${{ matrix.machine }}
       run: |
         for image in ${{ env.IMAGES }}; do
-          echo "Building $image for machine ${{ matrix.machine }}"
+          echo "$(date '+%Y-%m-%d %H:%M:%S') ${{ matrix.machine }}: $image starting" >> ${{ env.LOG_FILE }}
           ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake $image"
+          echo "$(date '+%Y-%m-%d %H:%M:%S') ${{ matrix.machine }} $image finished" >> ${{ env.LOG_FILE }}
         done
 
     # Step 10: Verify image creation for machine ${{ matrix.machine }}
@@ -97,9 +99,7 @@ jobs:
     # Step 11: Cleanup build directory and log machines built
     - name: Cleanup build directories and log machines
       run: |
-        LOG_FILE="${{ env.YOCTO_DIR }}/build_log.txt"
-        echo "Cleaning up build directories and logging machines"
         find "${{ env.YOCTO_DIR }}" -maxdepth 1 -type d -name 'build_*' -exec rm -rf {} \;
-        echo "Machine ${{ matrix.machine }} was built successfully" >> "$LOG_FILE"
-        echo "Cleanup complete. Machine ${{ matrix.machine }} logged in $LOG_FILE"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') Machine ${{ matrix.machine }} was built successfully" >> ${{ env.LOG_FILE }}
+        echo "Cleanup complete. Machine ${{ matrix.machine }} logged in ${{ env.LOG_FILE }}"
 
