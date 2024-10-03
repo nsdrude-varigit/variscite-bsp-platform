@@ -55,18 +55,24 @@ jobs:
       run: |
         ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "echo Building Container" || echo "Container not built, continuing with workflow..."
 
-    # Step 6: Repo init and sync
+    # Step 6: Get absolute path of repo directory
+    - name: Get absolute path of repo directory
+      run: |
+        REPO_DIR=$(realpath "${GITHUB_WORKSPACE}/repo")
+        echo "REPO_DIR=${REPO_DIR}" >> $GITHUB_ENV
+
+    # Step 7: Repo init and sync
     - name: Repo init and sync
       run: |
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u https://github.com/varigit/variscite-bsp-platform.git -b mickledore -m imx-6.1.36-2.1.0.xml"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u file://${{ env.REPO_DIR }} -b $GITHUB_SHA -m imx-6.1.36-2.1.0.xml"
         ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo sync -j4"
 
-    # Step 7: Auto-accept EULA
+    # Step 8: Auto-accept EULA
     - name: Auto-accept EULA
       run: |
         echo 'ACCEPT_FSL_EULA = "1"' >> ${{ env.YOCTO_DIR }}/sources/poky/meta-poky/conf/templates/default/local.conf.sample
 
-    # Step 8: Initialize build for machine ${{ matrix.machine }}
+    # Step 9: Initialize build for machine ${{ matrix.machine }}
     - name: Initialize build for machine ${{ matrix.machine }}
       run: |
         ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
@@ -81,7 +87,7 @@ jobs:
           echo 'VAR_RECOVERY_TARGET_ROOTFS = "fsl-image-gui-chromium"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         fi
 
-    # Step 9: Build images for machine ${{ matrix.machine }}
+    # Step 10: Build images for machine ${{ matrix.machine }}
     - name: Build images for machine ${{ matrix.machine }}
       run: |
         for image in ${{ env.IMAGES }}; do
@@ -90,7 +96,7 @@ jobs:
           echo "$(date '+%Y-%m-%d %H:%M:%S') ${{ matrix.machine }} $image finished" >> ${{ env.LOG_FILE }}
         done
 
-    # Step 10: Verify image creation for machine ${{ matrix.machine }}
+    # Step 11: Verify image creation for machine ${{ matrix.machine }}
     - name: Verify image creation for machine ${{ matrix.machine }}
       run: |
         for image in ${{ env.IMAGES }}; do
@@ -99,7 +105,7 @@ jobs:
         done
         echo "Done looking"
 
-    # Step 11: Cleanup build directory and log machines built
+    # Step 12: Cleanup build directories and log machines
     - name: Cleanup build directories and log machines
       run: |
         find "${{ env.YOCTO_DIR }}" -maxdepth 1 -type d -name 'build_*' -exec rm -rf {} \;
