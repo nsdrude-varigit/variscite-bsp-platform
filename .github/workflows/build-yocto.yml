@@ -5,110 +5,13 @@ on:
     branches:
       - 'dev_cicd_*'
 
-env:
-  UBUNTU_VERSION: '22.04'
-  #IMAGES: 'core-image-minimal core-image-base var-recovery-image var-image-swupdate var-image-swu'
-  IMAGES: 'core-image-minimal'
-
 jobs:
-  yocto-build:
-    runs-on: [self-hosted, build-yocto]
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: ['imx8mn-var-som', 'imx8mp-var-dart', 'imx8mm-var-dart', 'imx8mq-var-dart', 'imx93-var-som', 'imx8qxp-var-som', 'imx8qm-var-som']
-
-    steps:
-    # Step 1: Checkout repository into 'repo' subdirectory
-    - name: Checkout repository
-      uses: actions/checkout@v3
-      with:
-        clean: true
-        path: repo
-
-    # Step 2: Checkout var-host-docker-containers repository into 'repo/var-host-docker-containers'
-    - name: Checkout var-host-docker-containers repository
-      uses: actions/checkout@v3
-      with:
-        repository: nsdrude-varigit/var-host-docker-containers
-        path: repo/var-host-docker-containers
-
-    # Step 3: Delete old YOCTO_DIR directories
-    - name: Delete old YOCTO_DIR directories
-      run: |
-        find "${GITHUB_WORKSPACE}" -maxdepth 1 -name 'yocto-*' -type d -mmin +2880 -exec rm -rf {} \;
-        echo "Deleted YOCTO_DIR directories older than 48 hours."
-
-    # Step 4: Create Yocto directory using branch name and git commit ID
-    - name: Create Yocto directory
-      run: |
-        BRANCH_NAME=$(echo "${GITHUB_REF_NAME}" | sed 's/\//-/g')  # Replace slashes with dashes if present
-        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${BRANCH_NAME}-${GITHUB_SHA}"
-        mkdir -p "$YOCTO_DIR"
-        chmod 777 "$YOCTO_DIR"
-        echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
-        echo "LOG_FILE=${YOCTO_DIR}/build_log.txt" >> $GITHUB_ENV
-        echo "Yocto directory created at: $YOCTO_DIR"
-
-    # Step 5: Verify if container is built
-    - name: Verify if container is built
-      run: |
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "echo Building Container" || echo "Container not built, continuing with workflow..."
-
-    # Step 6: Get absolute path of repo directory
-    - name: Get absolute path of repo directory
-      run: |
-        REPO_DIR=$(realpath "${GITHUB_WORKSPACE}/repo")
-        echo "REPO_DIR=${REPO_DIR}" >> $GITHUB_ENV
-
-    # Step 7: Repo init and sync
-    - name: Repo init and sync
-      run: |
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" -v ${{ env.REPO_DIR }}:/gitrepo --command "repo init -u file:///gitrepo/.git -b $GITHUB_SHA -m imx-6.1.36-2.1.0.xml"
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" -v ${{ env.REPO_DIR }}:/gitrepo --command "repo sync -j4"
-
-    # Step 8: Auto-accept EULA
-    - name: Auto-accept EULA
-      run: |
-        echo 'ACCEPT_FSL_EULA = "1"' >> ${{ env.YOCTO_DIR }}/sources/poky/meta-poky/conf/templates/default/local.conf.sample
-
-    # Step 9: Initialize build for machine ${{ matrix.machine }}
-    - name: Initialize build for machine ${{ matrix.machine }}
-      run: |
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "MACHINE=${{ matrix.machine }} DISTRO=fsl-imx-xwayland . var-setup-release.sh build_${{ matrix.machine }}"
-        echo 'SSTATE_DIR = "${BSPDIR}/sstate-cache/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-        echo 'DL_DIR = "${BSPDIR}/downloads/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-        jproc=$(nproc)
-        if [ "$jproc" -ge 16 ]; then
-          threads_bb=$(($jproc - 4))
-          threads_j=$(($jproc - 8))
-          echo "BB_NUMBER_THREADS = \"$threads_bb\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-          echo "PARALLEL_MAKE = \"-j $threads_j\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-          echo 'VAR_RECOVERY_TARGET_ROOTFS = "fsl-image-gui-chromium"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-        fi
-
-    # Step 10: Build images for machine ${{ matrix.machine }}
-    - name: Build images for machine ${{ matrix.machine }}
-      run: |
-        for image in ${{ env.IMAGES }}; do
-          echo "$(date '+%Y-%m-%d %H:%M:%S') ${{ matrix.machine }}: $image starting" >> ${{ env.LOG_FILE }}
-          ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "source setup-environment build_${{ matrix.machine }} && bitbake $image"
-          echo "$(date '+%Y-%m-%d %H:%M:%S') ${{ matrix.machine }} $image finished" >> ${{ env.LOG_FILE }}
-        done
-
-    # Step 11: Verify image creation for machine ${{ matrix.machine }}
-    - name: Verify image creation for machine ${{ matrix.machine }}
-      run: |
-        for image in ${{ env.IMAGES }}; do
-          echo "Looking for *${image}*.wic.zst"
-          find ${{ env.YOCTO_DIR }} -name "*${image}*.wic.zst"
-        done
-        echo "Done looking"
-
-    # Step 12: Cleanup build directories and log machines
-    - name: Cleanup build directories and log machines
-      run: |
-        find "${{ env.YOCTO_DIR }}" -maxdepth 1 -type d -name 'build_*' -exec rm -rf {} \;
-        echo "$(date '+%Y-%m-%d %H:%M:%S') Machine ${{ matrix.machine }} was built successfully" >> ${{ env.LOG_FILE }}
-        echo "Cleanup complete. Machine ${{ matrix.machine }} logged in ${{ env.LOG_FILE }}"
-
+  call-build-yocto:
+    uses: varigit-dev/action-workflows/.github/workflows/build-yocto-imx.yml@dev_actions_build-yocto-imx
+    with:
+      ubuntu_version: '22.04'
+      images: 'core-image-minimal'
+      machines: '["imx8mn-var-som","imx8mp-var-dart","imx8mm-var-dart","imx8mq-var-dart","imx93-var-som","imx8qxp-var-som","imx8qm-var-som"]'
+      repo_init_manifest_file: 'imx-6.1.36-2.1.0.xml'
+      distro: 'fsl-imx-xwayland'
+      setup_command: 'var-setup-release.sh'
