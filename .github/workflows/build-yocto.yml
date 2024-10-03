@@ -73,10 +73,11 @@ jobs:
         echo 'SSTATE_DIR = "${BSPDIR}/sstate-cache/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         echo 'DL_DIR = "${BSPDIR}/downloads/"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         jproc=$(nproc)
-        if [ "$jproc" -ge 8 ]; then
-          threads=$(($jproc - 4))
-          echo "BB_NUMBER_THREADS = \"$threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
-          echo "PARALLEL_MAKE = \"-j $threads\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+        if [ "$jproc" -ge 16 ]; then
+          threads_bb=$(($jproc - 4))
+          threads_j=$(($jproc - 8))
+          echo "BB_NUMBER_THREADS = \"$threads_bb\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
+          echo "PARALLEL_MAKE = \"-j $threads_j\"" >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
           echo 'VAR_RECOVERY_TARGET_ROOTFS = "fsl-image-gui-chromium"' >> ${{ env.YOCTO_DIR }}/build_${{ matrix.machine }}/conf/local.conf
         fi
 
