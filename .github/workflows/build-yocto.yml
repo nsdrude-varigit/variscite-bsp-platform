@@ -64,8 +64,8 @@ jobs:
     # Step 7: Repo init and sync
     - name: Repo init and sync
       run: |
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo init -u file://${{ env.REPO_DIR }} -b $GITHUB_SHA -m imx-6.1.36-2.1.0.xml"
-        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" --command "repo sync -j4"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" -v ${{ env.REPO_DIR }}:/gitrepo --command "repo init -u file:///gitrepo/.git -b $GITHUB_SHA -m imx-6.1.36-2.1.0.xml"
+        ./repo/var-host-docker-containers/run.sh -u ${{ env.UBUNTU_VERSION }} -w "${{ env.YOCTO_DIR }}" -v ${{ env.REPO_DIR }}:/gitrepo --command "repo sync -j4"
 
     # Step 8: Auto-accept EULA
     - name: Auto-accept EULA
