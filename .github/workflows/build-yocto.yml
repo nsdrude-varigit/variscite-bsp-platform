@@ -6,12 +6,12 @@ on:
       - 'dev_cicd_*'
 
 jobs:
-  call-build-yocto:
+  build-yocto-imx-6_1_36-2_1_0:
     uses: varigit-dev/action-workflows/.github/workflows/build-yocto-imx.yml@dev_actions_build-yocto-imx
     with:
       ubuntu_version: '22.04'
-      images: 'core-image-minimal'
       machines: '["imx8mn-var-som","imx8mp-var-dart","imx8mm-var-dart","imx8mq-var-dart","imx93-var-som","imx8qxp-var-som","imx8qm-var-som"]'
+      images: 'core-image-minimal core-image-base var-recovery-image var-image-swupdate var-image-swu'
       repo_init_manifest_file: 'imx-6.1.36-2.1.0.xml'
       distro: 'fsl-imx-xwayland'
       setup_command: 'var-setup-release.sh'
