@@ -7,7 +7,8 @@ on:
 
 env:
   UBUNTU_VERSION: '22.04'
-  IMAGES: 'core-image-minimal core-image-base var-recovery-image var-image-swupdate var-image-swu'
+  #IMAGES: 'core-image-minimal core-image-base var-recovery-image var-image-swupdate var-image-swu'
+  IMAGES: 'core-image-minimal'
 
 jobs:
   yocto-build:
@@ -38,10 +39,11 @@ jobs:
         find "${GITHUB_WORKSPACE}" -maxdepth 1 -name 'yocto-*' -type d -mmin +2880 -exec rm -rf {} \;
         echo "Deleted YOCTO_DIR directories older than 48 hours."
 
-    # Step 4: Create Yocto directory using git commit ID
+    # Step 4: Create Yocto directory using branch name and git commit ID
     - name: Create Yocto directory
       run: |
-        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${GITHUB_SHA}"
+        BRANCH_NAME=$(echo "${GITHUB_REF_NAME}" | sed 's/\//-/g')  # Replace slashes with dashes if present
+        export YOCTO_DIR="${GITHUB_WORKSPACE}/yocto-${BRANCH_NAME}-${GITHUB_SHA}"
         mkdir -p "$YOCTO_DIR"
         chmod 777 "$YOCTO_DIR"
         echo "YOCTO_DIR=$YOCTO_DIR" >> $GITHUB_ENV
